@@ -51,6 +51,21 @@ app.get("/add-menus", async (req, res) => {
   const result = await cursor.toArray();
   res.send(result);
 });
+// add-menu-count
+app.get("/add-menus/count/:email", async (req, res) => {
+  const { email } = req.params;
+  const result = await menuCollection.countDocuments({
+    vendorEmail: email,
+  });
+  res.send({ count: result });
+});
+// get menu by id
+app.get("/menu/:id", async (req, res) => {
+  const { id } = req.params;
+  const query = { _id: new ObjectId(id) };
+  const result = await menuCollection.findOne(query);
+  res.send(result);
+});
 // add-menu-item by email
 app.get("/my-menu-by-email/:email", async (req, res) => {
   const { email } = req.params;
