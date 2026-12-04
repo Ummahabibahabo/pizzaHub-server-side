@@ -2,7 +2,8 @@ import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import { MongoClient, ObjectId } from "mongodb";
-
+import Stripe from "stripe";
+const stripe = new Stripe(process.env.NEXT_PUBLIC_STRIPE_SECRET_KEY);
 const app = express();
 const port = process.env.PORT || 5000;
 // middleware
@@ -14,6 +15,8 @@ const client = new MongoClient(process.env.MONGO_DB_URL);
 const database = client.db("pizzaHub_db");
 const usersCollection = database.collection("user");
 const menuCollection = database.collection("menuItems");
+const paymentsCollection = database.collection("payments");
+
 export async function connectToMongoDB() {
   try {
     await client.connect();
@@ -34,6 +37,16 @@ app.get("/users", async (req, res) => {
   const result = await cursor.toArray();
   res.send(result);
 });
+
+app.get("/users/:id/premium", async (req, res) => {
+  const id = req.params.id;
+  const query = { _id: new ObjectId(id) };
+  const result = await usersCollection.findOne(query, {
+    projection: { premium: 1 },
+  });
+  res.send(result);
+});
+
 // menu-post
 app.post("/add-menu", async (req, res) => {
   const menu = req.body;
@@ -93,6 +106,69 @@ app.delete("/delete-my-menu/:id", async (req, res) => {
   const result = await menuCollection.deleteOne(query);
   res.send(result);
 });
+// post payment api
+
+app.post("/payments/checkout-verify", async (req, res) => {
+  const { sessionId } = req.body;
+
+  if (!sessionId) {
+    return res.send({
+      success: false,
+      message: "Session Id is required",
+    });
+  }
+
+  const { status, customer_email, metadata, payment_intent, payment_status } =
+    await stripe.checkout.sessions.retrieve(sessionId);
+
+  if (status === "complete" && payment_status === "paid") {
+    const existingPayment = await paymentsCollection.findOne({
+      sessionId,
+    });
+
+    if (existingPayment) {
+      return res.send({
+        success: false,
+        message: "Payment already verified",
+      });
+    }
+
+    const payment = {
+      status,
+      customer_email,
+      sessionId,
+      userId: metadata.userId,
+      payment_intent,
+      payment_status,
+    };
+
+    const result = await paymentsCollection.insertOne(payment);
+
+    const query = {
+      _id: new ObjectId(metadata.userId),
+    };
+
+    const updateDoc = {
+      $set: {
+        premium: true,
+      },
+    };
+
+    const updateResult = await usersCollection.updateOne(query, updateDoc);
+
+    res.send({
+      success: true,
+      result,
+      updateResult,
+    });
+  } else {
+    res.send({
+      success: false,
+      message: "Payment verification failed",
+    });
+  }
+});
+
 connectToMongoDB();
 app.listen(port, () => {
   console.log(`Example app listening on port ${port}`);
