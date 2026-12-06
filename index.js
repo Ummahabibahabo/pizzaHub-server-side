@@ -174,7 +174,26 @@ app.post("/menu-order", async (req, res) => {
   const result = await orderCollection.insertOne(order);
   res.send(result);
 });
+// get order menu
 
+app.get("/orders-menu", async (req, res) => {
+  const cursor = orderCollection.find();
+  const result = await cursor.toArray();
+  res.send(result);
+});
+// get order by email
+app.get("/my-order-by-email/:email", async (req, res) => {
+  const { email } = req.params;
+  const result = await orderCollection.find({ customerEmail: email }).toArray();
+  res.send(result);
+});
+// Delete-by-my-OrderPage
+app.delete("/delete-my-order/:id", async (req, res) => {
+  const id = req.params.id;
+  const query = { _id: new ObjectId(id) };
+  const result = await orderCollection.deleteOne(query);
+  res.send(result);
+});
 connectToMongoDB();
 app.listen(port, () => {
   console.log(`Example app listening on port ${port}`);
