@@ -46,7 +46,7 @@ app.get("/users/:id/premium", async (req, res) => {
   });
   res.send(result);
 });
-
+// vendor
 // menu-post
 app.post("/add-menu", async (req, res) => {
   const menu = req.body;
@@ -71,6 +71,25 @@ app.get("/add-menus/count/:email", async (req, res) => {
     vendorEmail: email,
   });
   res.send({ count: result });
+});
+// orders from customer
+app.get("/vendor-orders/:email", async (req, res) => {
+  const { email } = req.params;
+  const result = await orderCollection.find({ vendorEmail: email }).toArray();
+  res.send(result);
+});
+// order status update
+app.patch("/vendor-status-update/:id", async (req, res) => {
+  const { id } = req.params;
+  const query = { _id: new ObjectId(id) };
+
+  const updateDoc = {
+    $set: {
+      orderStatus: req.body.orderStatus,
+    },
+  };
+  const result = await orderCollection.updateOne(query, updateDoc);
+  res.send(result);
 });
 // get menu by id
 app.get("/menu/:id", async (req, res) => {
@@ -168,6 +187,7 @@ app.post("/payments/checkout-verify", async (req, res) => {
     });
   }
 });
+// customer
 // order-post
 app.post("/menu-order", async (req, res) => {
   const order = req.body;
