@@ -16,7 +16,7 @@ const database = client.db("pizzaHub_db");
 const usersCollection = database.collection("user");
 const menuCollection = database.collection("menuItems");
 const paymentsCollection = database.collection("payments");
-
+const orderCollection = database.collection("orders");
 export async function connectToMongoDB() {
   try {
     await client.connect();
@@ -167,6 +167,12 @@ app.post("/payments/checkout-verify", async (req, res) => {
       message: "Payment verification failed",
     });
   }
+});
+// order-post
+app.post("/menu-order", async (req, res) => {
+  const order = req.body;
+  const result = await orderCollection.insertOne(order);
+  res.send(result);
 });
 
 connectToMongoDB();
