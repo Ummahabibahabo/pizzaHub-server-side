@@ -78,6 +78,25 @@ app.get("/admin-menu-items", async (req, res) => {
 
   res.send(result);
 });
+// admin overview api
+app.get("/admin/user-stats", async (req, res) => {
+  const totalUsers = await usersCollection.countDocuments();
+
+  const totalVendors = await usersCollection.countDocuments({
+    role: "vendor",
+  });
+
+  const totalCustomers = await usersCollection.countDocuments({
+    role: "customer",
+  });
+
+  res.send({
+    success: true,
+    totalUsers,
+    totalVendors,
+    totalCustomers,
+  });
+});
 // add-menu-count
 app.get("/add-menus/count/:email", async (req, res) => {
   const { email } = req.params;
