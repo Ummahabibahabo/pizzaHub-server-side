@@ -15,7 +15,8 @@ const client = new MongoClient(process.env.MONGO_DB_URL);
 const database = client.db("pizzaHub_db");
 const usersCollection = database.collection("user");
 const menuCollection = database.collection("menuItems");
-const paymentsCollection = database.collection("payments");
+
+const transactionsCollection = database.collection("transactions");
 const orderCollection = database.collection("orders");
 export async function connectToMongoDB() {
   try {
@@ -56,6 +57,12 @@ app.post("/add-menu", async (req, res) => {
     createdAt: new Date(),
   };
   const result = await menuCollection.insertOne(menuData);
+  res.send(result);
+});
+// vendor -items by email
+app.get("/vendor-items/:email", async (req, res) => {
+  const { email } = req.params;
+  const result = await menuCollection.find({ vendorEmail: email }).toArray();
   res.send(result);
 });
 // Browse Menu - Only Approved Items
@@ -171,61 +178,118 @@ app.post("/payments/checkout-verify", async (req, res) => {
   const { sessionId } = req.body;
 
   if (!sessionId) {
-    return res.send({
+    return res.status(400).send({
       success: false,
       message: "Session Id is required",
     });
   }
 
-  const { status, customer_email, metadata, payment_intent, payment_status } =
-    await stripe.checkout.sessions.retrieve(sessionId);
+  const stripeSession = await stripe.checkout.sessions.retrieve(sessionId);
 
-  if (status === "complete" && payment_status === "paid") {
-    const existingPayment = await paymentsCollection.findOne({
-      sessionId,
-    });
+  const {
+    id,
+    status,
+    metadata,
+    payment_intent,
+    payment_status,
+    amount_total,
+    currency,
+    customer_email,
+    customer_details,
+    subscription,
+  } = stripeSession;
 
-    if (existingPayment) {
-      return res.send({
-        success: false,
-        message: "Payment already verified",
-      });
-    }
-
-    const payment = {
-      status,
-      customer_email,
-      sessionId,
-      userId: metadata.userId,
-      payment_intent,
-      payment_status,
-    };
-
-    const result = await paymentsCollection.insertOne(payment);
-
-    const query = {
-      _id: new ObjectId(metadata.userId),
-    };
-
-    const updateDoc = {
-      $set: {
-        premium: true,
-      },
-    };
-
-    const updateResult = await usersCollection.updateOne(query, updateDoc);
-
-    res.send({
-      success: true,
-      result,
-      updateResult,
-    });
-  } else {
-    res.send({
+  if (status !== "complete" || payment_status !== "paid") {
+    return res.status(400).send({
       success: false,
       message: "Payment verification failed",
     });
   }
+
+  const userId = metadata?.userId;
+
+  const vendorName = metadata?.vendorName || "Unknown Vendor";
+
+  const vendorEmail =
+    metadata?.vendorEmail || customer_email || customer_details?.email;
+
+  const plan = metadata?.plan || "Premium";
+
+  if (!userId || !vendorEmail) {
+    return res.status(400).send({
+      success: false,
+      message: "Vendor information not found",
+    });
+  }
+
+  if (!ObjectId.isValid(userId)) {
+    return res.status(400).send({
+      success: false,
+      message: "Invalid User ID",
+    });
+  }
+
+  const existingPayment = await transactionsCollection.findOne({
+    sessionId: id,
+  });
+
+  const query = {
+    _id: new ObjectId(userId),
+  };
+
+  const updateDoc = {
+    $set: {
+      premium: true,
+    },
+  };
+
+  const updateResult = await usersCollection.updateOne(query, updateDoc);
+
+  if (existingPayment) {
+    return res.send({
+      success: true,
+      message: "Payment already verified",
+      payment: existingPayment,
+      updateResult,
+    });
+  }
+
+  const payment = {
+    userId,
+    vendorName,
+    vendorEmail,
+    plan,
+    amount: amount_total,
+    currency,
+    sessionId: id,
+    payment_intent,
+    subscription,
+    payment_status,
+    status: "Successful",
+    createdAt: new Date(),
+  };
+
+  const result = await transactionsCollection.insertOne(payment);
+
+  return res.send({
+    success: true,
+    message: "Payment verified successfully",
+    result,
+    updateResult,
+  });
+});
+
+// GET All Transactions
+app.get("/transactions/all-transactions", async (req, res) => {
+  const result = await transactionsCollection
+    .find({})
+    .sort({ createdAt: -1 })
+    .toArray();
+
+  res.send({
+    success: true,
+    data: result,
+  });
 });
 // customer
 // order-post
