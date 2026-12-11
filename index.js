@@ -38,6 +38,13 @@ app.get("/users", async (req, res) => {
   const result = await cursor.toArray();
   res.send(result);
 });
+// user-details api
+app.get("/user/:id", async (req, res) => {
+  const id = req.params.id;
+  const query = { _id: new ObjectId(id) };
+  const result = await usersCollection.findOne(query);
+  res.send(result);
+});
 
 app.get("/users/:id/premium", async (req, res) => {
   const id = req.params.id;
@@ -97,6 +104,27 @@ app.get("/admin/user-stats", async (req, res) => {
     totalCustomers,
   });
 });
+// admin Manage-menu -items-update
+
+app.get("/admin", async (req, res) => {
+  const cursor = usersCollection.find();
+  const result = await cursor.toArray();
+  res.send(result);
+});
+// admin in page users block api
+
+app.patch("/admin-user-block/:id", async (req, res) => {
+  const { id } = req.params;
+  const { isBlocked } = req.body;
+  const query = { _id: new ObjectId(id) };
+  const updateDoc = {
+    $set: {
+      isBlocked: isBlocked,
+    },
+  };
+  const result = await usersCollection.updateOne(query, updateDoc);
+  res.send(result);
+});
 // add-menu-count
 app.get("/add-menus/count/:email", async (req, res) => {
   const { email } = req.params;
@@ -127,13 +155,6 @@ app.patch("/vendor-status-update/:id", async (req, res) => {
     },
   };
   const result = await orderCollection.updateOne(query, updateDoc);
-  res.send(result);
-});
-// admin Manage-menu -items-update
-
-app.get("/admin", async (req, res) => {
-  const cursor = usersCollection.find();
-  const result = await cursor.toArray();
   res.send(result);
 });
 
