@@ -422,6 +422,36 @@ app.delete("/delete-my-order/:id", async (req, res) => {
   const result = await orderCollection.deleteOne(query);
   res.send(result);
 });
+// add-review
+
+app.post("/add-review", async (req, res) => {
+  const { orderId, itemId, rating, comment } = req.body;
+
+  // Find order
+  const query = { _id: new ObjectId(orderId) };
+
+  const order = await orderCollection.findOne(query);
+
+  // Create review
+  const reviewData = {
+    orderId: orderId,
+    customerId: order.customerId,
+    customerName: order.customerName,
+    rating: rating,
+    comment: comment,
+    createdAt: new Date().toISOString(),
+  };
+
+  // Save review
+  const result = await menuCollection.updateOne(
+    { _id: new ObjectId(itemId) },
+    { $push: { reviews: reviewData } }
+  );
+
+  res.send(result);
+});
+
+
 connectToMongoDB();
 app.listen(port, () => {
   console.log(`Example app listening on port ${port}`);
