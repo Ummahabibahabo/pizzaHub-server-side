@@ -61,6 +61,7 @@ app.post("/add-menu", async (req, res) => {
   const menuData = {
     ...menu,
     status: "Pending",
+    isActive: true,
     createdAt: new Date(),
   };
   const result = await menuCollection.insertOne(menuData);
@@ -72,9 +73,71 @@ app.get("/vendor-items/:email", async (req, res) => {
   const result = await menuCollection.find({ vendorEmail: email }).toArray();
   res.send(result);
 });
-// Browse Menu - Only Approved Items
+// Helper to build query for approved and active menu items
+async function getApprovedActiveQuery() {
+  const blockedVendors = await usersCollection
+    .find({ isBlocked: true })
+    .toArray();
+  const blockedEmails = blockedVendors.map((user) => user.email);
+
+  return {
+    status: "Approved",
+    isActive: { $ne: false },
+    vendorEmail: { $nin: blockedEmails },
+  };
+}
+
+// Browse Menu - Only Approved and Active Items
 app.get("/add-menus", async (req, res) => {
-  const result = await menuCollection.find({ status: "Approved" }).toArray();
+  const { category } = req.query;
+  const query = await getApprovedActiveQuery();
+
+  if (category && category !== "All") {
+    query.category = category;
+  }
+
+  const result = await menuCollection.find(query).toArray();
+
+  res.send(result);
+});
+
+// Home Page - Featured Menu Items (Approved & Active, minimum 6 items)
+app.get("/featured-menus", async (req, res) => {
+  const query = await getApprovedActiveQuery();
+
+  const result = await menuCollection
+    .find(query)
+    .sort({ createdAt: -1 })
+    .limit(6)
+    .toArray();
+
+  res.send(result);
+});
+
+// Home Page - Pizza Categories with item counts
+app.get("/menu-categories", async (req, res) => {
+  const query = await getApprovedActiveQuery();
+  const approvedMenus = await menuCollection.find(query).toArray();
+
+  const categories = [
+    "Classic Pizzas",
+    "Vegetarian Pizzas",
+    "Meat Lovers",
+    "Specialty / Gourmet Pizzas",
+    "Sides & Appetizers",
+    "Beverages & Desserts",
+  ];
+
+  const result = categories.map((categoryName) => {
+    const count = approvedMenus.filter(
+      (item) => item.category === categoryName,
+    ).length;
+
+    return {
+      name: categoryName,
+      count,
+    };
+  });
 
   res.send(result);
 });
@@ -212,6 +275,7 @@ app.delete("/delete-my-menu/:id", async (req, res) => {
   const result = await menuCollection.deleteOne(query);
   res.send(result);
 });
+
 // post payment api
 
 app.post("/payments/checkout-verify", async (req, res) => {
